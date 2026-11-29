@@ -1,0 +1,105 @@
+# Alba – centro eventi Dolomiti (pacchetto standard 0.2)
+# INSTALLATO E AGGIORNATO DALL'APP ALBA CONNECT: NON MODIFICARE (le modifiche vengono sovrascritte).
+# Telefoni della famiglia: in Home Assistant assegnare l'etichetta «Famiglia» ai loro dispositivi
+# (Impostazioni → Dispositivi e servizi → Dispositivi → telefono → Etichette).
+
+rest_command:
+  alba_evento:
+    url: "http://10.88.0.1:8090/v1/evento"
+    method: post
+    content_type: "application/json"
+    timeout: 10
+    payload: >-
+      {"tipo": {{ tipo | tojson }}, "stato": {{ (stato | default('attivo')) | tojson }},
+       "testo": {{ (testo | default('') | string)[:200] | tojson }}}
+  alba_vita:
+    url: "http://10.88.0.1:8090/v1/vita"
+    method: post
+    content_type: "application/json"
+    timeout: 10
+    payload: "{}"
+  alba_conferma:
+    url: "http://10.88.0.1:8090/v1/conferma"
+    method: post
+    content_type: "application/json"
+    timeout: 10
+    payload: >-
+      {"tipo": {{ tipo | tojson }}, "chi": {{ (chi | default('famiglia')) | tojson }}}
+
+input_boolean:
+  alba_fuori_casa:
+    name: "Fuori casa (sospende l'avviso di inattività)"
+    icon: mdi:home-export-outline
+  alba_inattivita_attiva:
+    name: "Avviso di inattività in corso"
+    icon: mdi:account-clock
+
+input_datetime:
+  alba_ultimo_movimento:
+    name: "Ultimo movimento in casa"
+    has_date: true
+    has_time: true
+
+script:
+  alba_notifica_famiglia:
+    alias: "Alba – notifica alla famiglia"
+    description: "Invia la notifica a tutti i telefoni con l'etichetta «Famiglia» (app Home Assistant)."
+    mode: parallel
+    fields:
+      title:
+        description: Titolo
+      message:
+        description: Testo
+      data:
+        description: Opzioni della notifica (pulsanti, criticità)
+    sequence:
+      - repeat:
+          for_each: "{{ label_devices('famiglia') }}"
+          sequence:
+            - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+              continue_on_error: true
+              data:
+                title: "{{ title | default('Casa') }}"
+                message: "{{ message }}"
+                data: "{{ data | default({}) }}"
+
+  alba_prova:
+    alias: "Alba – evento di prova"
+    icon: mdi:bell-check
+    sequence:
+      - action: rest_command.alba_evento
+        data:
+          tipo: prova
+          testo: "Prova dalla centrale"
+
+automation:
+  - id: alba_vita
+    alias: "Alba – segnale di vita"
+    description: "Ogni 5 minuti dice al centro eventi che la centrale è viva."
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: rest_command.alba_vita
+        continue_on_error: true
+
+  - id: alba_conferma_famiglia
+    alias: "Alba – «Ho visto» dalla notifica"
+    description: "Un familiare ha premuto «Ho visto»: il reperibile Alba non viene avvisato."
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: mobile_app_notification_action
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.event.data.action is string and trigger.event.data.action.startswith('ALBA_OK_') }}
+    actions:
+      - action: rest_command.alba_conferma
+        continue_on_error: true
+        data:
+          tipo: "{{ trigger.event.data.action[8:] | lower }}"
+          chi: "famiglia"

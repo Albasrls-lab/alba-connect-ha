@@ -17,3 +17,6 @@ configuration:
   allowed_tcp_ports:
     name: Allowed ports
     description: Home Assistant ports reachable by technicians (standard 80). Do not change.
+  eventi:
+    name: Alba event centre
+    description: Installs and updates the Alba event centre package and blueprints (elderly care, hospitality).

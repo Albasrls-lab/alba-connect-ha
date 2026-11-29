@@ -17,3 +17,6 @@ configuration:
   allowed_tcp_ports:
     name: Porte consentite
     description: Porte di Home Assistant raggiungibili dai tecnici (standard 80). Non modificare.
+  eventi:
+    name: Centro eventi Alba
+    description: Installa e aggiorna il pacchetto e i blueprint del centro eventi (anziani, hospitality). Attivato da Alba quando il servizio è previsto.

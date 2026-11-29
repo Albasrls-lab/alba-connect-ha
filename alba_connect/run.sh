@@ -1,5 +1,5 @@
 #!/usr/bin/with-contenv bashio
-# Alba Connect 0.4 – app: tunnel WireGuard in uscita verso il concentratore Alba
+# Alba Connect 0.5 – app: tunnel WireGuard in uscita verso il concentratore Alba
 set -euo pipefail
 
 IF=alba0
@@ -60,6 +60,56 @@ table inet alba_connect {
 }
 EOF
 bashio::log.info "Firewall del tunnel attivo: consentite porte ${PORTS} dalla rete tecnici ${TECHNET}"
+
+# Centro eventi Alba: pacchetto e blueprint installati e aggiornati dall'app (opzione "eventi").
+install_eventi() {
+    local cfg=/homeassistant changed=0 src dst
+    [[ -d "${cfg}" ]] || { bashio::log.warning "Cartella di configurazione di Home Assistant non disponibile"; return; }
+    mkdir -p "${cfg}/packages" "${cfg}/blueprints/automation/alba"
+    for src in /alba/eventi/alba_eventi.yaml /alba/eventi/blueprints/*.yaml; do
+        if [[ "${src}" == */blueprints/* ]]; then dst="${cfg}/blueprints/automation/alba/$(basename "${src}")"
+        else dst="${cfg}/packages/alba_eventi.yaml"; fi
+        if ! cmp -s "${src}" "${dst}"; then
+            cp "${src}" "${dst}" && changed=1 && bashio::log.info "Centro eventi: aggiornato ${dst#${cfg}/}"
+        fi
+        # Copie dello stesso blueprint importate a mano (es. da GitHub): aggiornate anche quelle
+        if [[ "${src}" == */blueprints/* ]]; then
+            local other
+            for other in "${cfg}"/blueprints/automation/*/"$(basename "${src}")"; do
+                [[ -f "${other}" && "${other}" != "${dst}" ]] || continue
+                if ! cmp -s "${src}" "${other}"; then
+                    cp "${src}" "${other}" && changed=1 && bashio::log.info "Centro eventi: aggiornato ${other#${cfg}/}"
+                fi
+            done
+        fi
+    done
+    # I pacchetti devono essere attivi in configuration.yaml (si aggiunge solo se non c'è già "homeassistant:")
+    if ! grep -qE '^\s+packages:' "${cfg}/configuration.yaml"; then
+        if grep -qE '^homeassistant:' "${cfg}/configuration.yaml"; then
+            bashio::log.warning "Centro eventi: aggiungere a mano 'packages: !include_dir_named packages' sotto 'homeassistant:' in configuration.yaml"
+        else
+            printf '\nhomeassistant:\n  packages: !include_dir_named packages\n' >>"${cfg}/configuration.yaml"
+            changed=1
+            bashio::log.info "Centro eventi: pacchetti attivati in configuration.yaml"
+        fi
+    fi
+    if [[ "${changed}" == 1 ]]; then
+        # Riavvio solo se la configurazione è valida
+        local res
+        res=$(curl -sf -X POST -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/core/api/config/core/check_config || true)
+        if [[ "${res}" == *'"result":"valid"'* || "${res}" == *'"result": "valid"'* ]]; then
+            bashio::log.info "Centro eventi: configurazione valida, riavvio di Home Assistant"
+            curl -sf -X POST -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/core/api/services/homeassistant/restart >/dev/null || true
+        else
+            bashio::log.error "Centro eventi: configurazione NON valida, Home Assistant non riavviato. Controllare Impostazioni → Riparazioni. Risposta: ${res}"
+        fi
+    else
+        bashio::log.info "Centro eventi: pacchetto e blueprint già aggiornati"
+    fi
+}
+if bashio::config.true 'eventi'; then
+    install_eventi
+fi
 
 # Controllo periodico del collegamento.
 # Se il concentratore è indicato con un nome DNS e il contatto manca da più di 3 minuti,

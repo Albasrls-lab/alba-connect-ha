@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1
+- Allarmi critici (fumo, CO, pulsante d'aiuto): prima la notifica critica, poi una notifica normale con «Ho visto» (su iPhone i pulsanti nelle notifiche critiche restavano su «Loading Actions…»).
+
 ## 0.5.0
 - Opzione **Centro eventi Alba**: l'app installa e aggiorna da sola il pacchetto `packages/alba_eventi.yaml` e i blueprint Alba (niente più copia a mano né importazione da GitHub).
 - Telefoni della famiglia scelti con l'etichetta «Famiglia» sui dispositivi (niente nomi da scrivere nel YAML).

@@ -88,16 +88,15 @@ actions:
           - condition: template
             value_template: "{{ critico and stato == 'attivo' }}"
         then:
+          # iOS: la notifica critica (suona anche con il silenzioso) non mostra i pulsanti in modo affidabile.
+          # Prima l'allarme critico, poi una notifica normale con «Ho visto».
           - action: script.alba_notifica_famiglia
             continue_on_error: true
             data:
               title: "Attenzione"
               message: "{{ messaggio }}"
               data:
-                tag: "alba_{{ tipo }}"
-                actions:
-                  - action: "ALBA_OK_{{ tipo | upper }}"
-                    title: "Ho visto"
+                tag: "alba_{{ tipo }}_allarme"
                 push:
                   sound:
                     name: default
@@ -106,6 +105,20 @@ actions:
                 ttl: 0
                 priority: high
                 channel: alarm_stream
+          - action: script.alba_notifica_famiglia
+            continue_on_error: true
+            data:
+              title: "Casa"
+              message: "Hai controllato? Tocca «Ho visto»: Alba non verrà chiamata."
+              data:
+                tag: "alba_{{ tipo }}"
+                actions:
+                  - action: "ALBA_OK_{{ tipo | upper }}"
+                    title: "Ho visto"
+                push:
+                  interruption-level: time-sensitive
+                ttl: 0
+                priority: high
         else:
           - action: script.alba_notifica_famiglia
             continue_on_error: true

@@ -1,5 +1,5 @@
 name: Alba Connect
-version: "0.5.0"
+version: "0.5.1"
 slug: alba_connect
 description: Assistenza remota Alba (Dolomiti Connect) – tunnel WireGuard in uscita, nessuna porta aperta
 url: https://github.com/albasrls-lab/alba-connect-ha

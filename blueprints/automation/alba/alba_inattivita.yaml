@@ -2,11 +2,10 @@ blueprint:
   name: "Alba – avviso di inattività"
   description: >-
     Nessun movimento entro l'ora del mattino, oppure per troppe ore durante il giorno:
-    avvisa la famiglia (con «Ho visto») e il centro eventi Alba, che dopo 30 minuti senza
-    conferma avvisa il reperibile. Quando il movimento riprende l'avviso rientra da solo.
+    avvisa la famiglia (telefoni con l'etichetta «Famiglia», con «Ho visto») e il centro eventi Alba, che dopo 30 minuti senza
+    movimento avvisa il reperibile, anche se qualcuno ha premuto «Ho visto». Quando il movimento riprende l'avviso rientra da solo.
     Si sospende con l'interruttore «Fuori casa». Senza telecamere. Non è un dispositivo medico.
   domain: automation
-  source_url: https://github.com/albasrls-lab/alba-connect-ha/blob/main/blueprints/automation/alba/alba_inattivita.yaml
   input:
     sensori:
       name: Sensori di movimento e presenza
@@ -91,12 +90,12 @@ actions:
               - repeat:
                   for_each: [inattivita_mattino, inattivita_giorno]
                   sequence:
-                    - action: rest_command.alba_evento
+                    - action: script.alba_avviso
                       continue_on_error: true
                       data:
                         tipo: "{{ repeat.item }}"
                         stato: risolto
-              - action: notify.famiglia
+              - action: script.alba_notifica_famiglia
                 continue_on_error: true
                 data:
                   title: "Casa"
@@ -112,12 +111,12 @@ actions:
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.alba_inattivita_attiva
-          - action: rest_command.alba_evento
+          - action: script.alba_avviso
             continue_on_error: true
             data:
               tipo: inattivita_mattino
               testo: "Nessun movimento dalle 5"
-          - action: notify.famiglia
+          - action: script.alba_notifica_famiglia
             continue_on_error: true
             data:
               title: "Attenzione"
@@ -145,12 +144,12 @@ actions:
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.alba_inattivita_attiva
-          - action: rest_command.alba_evento
+          - action: script.alba_avviso
             continue_on_error: true
             data:
               tipo: inattivita_giorno
               testo: "Nessun movimento da {{ ((now().timestamp() - ultimo) / 3600) | round(1) }} ore"
-          - action: notify.famiglia
+          - action: script.alba_notifica_famiglia
             continue_on_error: true
             data:
               title: "Attenzione"

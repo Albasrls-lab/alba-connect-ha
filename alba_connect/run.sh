@@ -1,5 +1,5 @@
 #!/usr/bin/with-contenv bashio
-# Alba Connect 0.5 – app: tunnel WireGuard in uscita verso il concentratore Alba
+# Alba Connect 0.6 – app: tunnel WireGuard in uscita verso il concentratore Alba
 set -euo pipefail
 
 IF=alba0
@@ -65,7 +65,13 @@ bashio::log.info "Firewall del tunnel attivo: consentite porte ${PORTS} dalla re
 install_eventi() {
     local cfg=/homeassistant changed=0 src dst
     [[ -d "${cfg}" ]] || { bashio::log.warning "Cartella di configurazione di Home Assistant non disponibile"; return; }
-    mkdir -p "${cfg}/packages" "${cfg}/blueprints/automation/alba"
+    mkdir -p "${cfg}/packages" "${cfg}/blueprints/automation/alba" "${cfg}/alba"
+    # Prima il programma della coda, poi il pacchetto che lo usa. Non serve riavviare Home Assistant se cambia solo lui.
+    # La cartella alba/coda (avvisi in attesa) non si tocca mai.
+    if ! cmp -s /alba/eventi/alba_coda.py "${cfg}/alba/alba_coda.py"; then
+        cp /alba/eventi/alba_coda.py "${cfg}/alba/alba_coda.py.nuovo" && mv "${cfg}/alba/alba_coda.py.nuovo" "${cfg}/alba/alba_coda.py" \
+            && bashio::log.info "Centro eventi: aggiornato alba/alba_coda.py"
+    fi
     for src in /alba/eventi/alba_eventi.yaml /alba/eventi/blueprints/*.yaml; do
         if [[ "${src}" == */blueprints/* ]]; then dst="${cfg}/blueprints/automation/alba/$(basename "${src}")"
         else dst="${cfg}/packages/alba_eventi.yaml"; fi

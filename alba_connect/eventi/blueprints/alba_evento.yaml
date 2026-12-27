@@ -2,8 +2,8 @@ blueprint:
   name: "Alba – evento dalla casa"
   description: >-
     Quando succede qualcosa in casa avvisa la famiglia (telefoni con l'etichetta «Famiglia», con il pulsante «Ho visto»)
-    e il centro eventi Alba. Se nessuno preme «Ho visto», dopo il tempo previsto dal centro
-    (es. 15 minuti per la porta di notte) viene avvisato il reperibile Alba. Fumo e CO: subito.
+    e il centro eventi Alba. Dopo il tempo previsto dal centro (es. 15 minuti per la porta di notte), se l'avviso non è
+    rientrato, viene avvisato il reperibile Alba. Fumo e CO: subito. «Ho visto» dice ad Alba che un familiare sa: non ferma niente.
     Non sostituisce il dispositivo di telesoccorso della centrale H24.
   domain: automation
   input:
@@ -74,7 +74,7 @@ conditions:
       {% else %}{{ n >= dalle or n < alle }}{% endif %}
 
 actions:
-  - action: rest_command.alba_evento
+  - action: script.alba_avviso
     continue_on_error: true
     data:
       tipo: "{{ tipo }}"
@@ -109,7 +109,7 @@ actions:
             continue_on_error: true
             data:
               title: "Casa"
-              message: "Hai controllato? Tocca «Ho visto»: Alba non verrà chiamata."
+              message: "Hai controllato? Tocca «Ho visto» per dirlo ad Alba. Alba continua a occuparsene."
               data:
                 tag: "alba_{{ tipo }}"
                 actions:

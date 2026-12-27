@@ -1,4 +1,4 @@
-# Alba – centro eventi Dolomiti (pacchetto standard 0.2)
+# Alba – centro eventi Dolomiti (pacchetto standard 0.3)
 # INSTALLATO E AGGIORNATO DALL'APP ALBA CONNECT: NON MODIFICARE (le modifiche vengono sovrascritte).
 # Telefoni della famiglia: in Home Assistant assegnare l'etichetta «Famiglia» ai loro dispositivi
 # (Impostazioni → Dispositivi e servizi → Dispositivi → telefono → Etichette).
@@ -11,20 +11,37 @@ rest_command:
     timeout: 10
     payload: >-
       {"tipo": {{ tipo | tojson }}, "stato": {{ (stato | default('attivo')) | tojson }},
-       "testo": {{ (testo | default('') | string)[:200] | tojson }}}
+       "testo": {{ (testo | default('') | string)[:200] | tojson }}, "numero": {{ (numero | default('')) | string | tojson }}}
   alba_vita:
     url: "http://10.88.0.1:8090/v1/vita"
     method: post
     content_type: "application/json"
     timeout: 10
     payload: "{}"
-  alba_conferma:
-    url: "http://10.88.0.1:8090/v1/conferma"
+  # «Ho visto»: indirizzo nuovo apposta. Un Centro eventi vecchio, che con «conferma» chiudeva l'avviso, qui non fa niente.
+  alba_visto:
+    url: "http://10.88.0.1:8090/v1/visto"
     method: post
     content_type: "application/json"
     timeout: 10
     payload: >-
       {"tipo": {{ tipo | tojson }}, "chi": {{ (chi | default('famiglia')) | tojson }}}
+
+# Avvisi in attesa su disco finché il Centro eventi conferma (/config/alba/alba_coda.py, cartella /config/alba/coda)
+shell_command:
+  alba_coda_manda: >-
+    python3 /config/alba/alba_coda.py manda {{ {'numero': numero, 'tipo': tipo, 'stato': stato | default('attivo'),
+    'testo': (testo | default('') | string)[:200]} | to_json | base64_encode }}
+  alba_coda_giro: python3 /config/alba/alba_coda.py giro
+
+input_number:
+  alba_avvisi_in_attesa:
+    name: "Avvisi non ancora consegnati ad Alba"
+    icon: mdi:tray-alert
+    min: 0
+    max: 100000
+    step: 1
+    mode: box
 
 input_boolean:
   alba_fuori_casa:
@@ -63,11 +80,47 @@ script:
                 message: "{{ message }}"
                 data: "{{ data | default({}) }}"
 
+  alba_avviso:
+    alias: "Alba – manda un avviso al centro eventi"
+    description: "L'avviso resta su disco e si rimanda finché il centro eventi conferma. Usare sempre questo, mai rest_command.alba_evento."
+    mode: parallel
+    max: 100
+    fields:
+      tipo:
+        description: Tipo di evento (fumo, co, aiuto…)
+      stato:
+        description: attivo o risolto
+      testo:
+        description: Testo per Alba
+    sequence:
+      - variables:
+          numero: "{{ (now().timestamp() * 1000) | int }}-{{ range(1000, 10000) | random }}{{ range(1000, 10000) | random }}"
+      - action: shell_command.alba_coda_manda
+        continue_on_error: true
+        response_variable: esito
+        data:
+          numero: "{{ numero }}"
+          tipo: "{{ tipo }}"
+          stato: "{{ stato | default('attivo') }}"
+          testo: "{{ testo | default('') }}"
+      # La coda non funziona (es. disco rotto): si manda direttamente, come si faceva prima. Stesso numero = un avviso solo.
+      - if:
+          - condition: template
+            value_template: "{{ (esito | default({})).get('returncode', 1) != 0 }}"
+        then:
+          - action: rest_command.alba_evento
+            continue_on_error: true
+            data:
+              numero: "{{ numero }}"
+              tipo: "{{ tipo }}"
+              stato: "{{ stato | default('attivo') }}"
+              testo: "{{ testo | default('') }}"
+
   alba_prova:
     alias: "Alba – evento di prova"
     icon: mdi:bell-check
     sequence:
-      - action: rest_command.alba_evento
+      - action: script.alba_avviso
         data:
           tipo: prova
           testo: "Prova dalla centrale"
@@ -86,9 +139,54 @@ automation:
       - action: rest_command.alba_vita
         continue_on_error: true
 
+  - id: alba_coda
+    alias: "Alba – avvisi non consegnati"
+    description: "Ogni minuto e all'avvio: riprova a consegnare gli avvisi in attesa e scrive qui se ce ne sono."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: shell_command.alba_coda_giro
+        continue_on_error: true
+        response_variable: esito
+      - variables:
+          rotta: "{{ (esito | default({})).get('returncode', 1) != 0 }}"
+          coda: "{{ {'n': 0, 'dal': 0} if rotta else (esito.stdout | from_json) }}"
+      - choose:
+          - conditions: "{{ rotta }}"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  notification_id: alba_coda
+                  title: "Alba: controllare gli avvisi"
+                  message: "La coda degli avvisi non funziona. Gli avvisi partono lo stesso, ma se manca la rete non vengono rimandati. Chiamare Alba."
+          - conditions: "{{ coda.n > 0 and now().timestamp() - coda.dal > 60 }}"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  notification_id: alba_coda
+                  title: "Avvisi non ancora consegnati ad Alba"
+                  message: >-
+                    {{ 'Un avviso non è ancora arrivato' if coda.n == 1 else coda.n ~ ' avvisi non sono ancora arrivati' }} ad Alba
+                    {%- if coda.dal > 0 %} (il primo è delle {{ coda.dal | timestamp_custom('%H:%M del %d/%m') }}){% endif %}.
+                    La casa riprova da sola ogni minuto. Per un'urgenza telefonare.
+        default:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: alba_coda
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.alba_avvisi_in_attesa
+        data:
+          value: "{{ [coda.n, 100000] | min }}"
+
   - id: alba_conferma_famiglia
     alias: "Alba – «Ho visto» dalla notifica"
-    description: "Un familiare ha premuto «Ho visto»: il reperibile Alba non viene avvisato."
+    description: "Un familiare ha premuto «Ho visto»: Alba legge chi e quando. Non ferma niente: il reperibile viene avvisato lo stesso."
     mode: queued
     triggers:
       - trigger: event
@@ -98,7 +196,7 @@ automation:
         value_template: >-
           {{ trigger.event.data.action is string and trigger.event.data.action.startswith('ALBA_OK_') }}
     actions:
-      - action: rest_command.alba_conferma
+      - action: rest_command.alba_visto
         continue_on_error: true
         data:
           tipo: "{{ trigger.event.data.action[8:] | lower }}"

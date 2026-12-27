@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- **Gli avvisi non si perdono più**: ogni avviso ha un numero e resta su disco (`/config/alba/coda`) finché il Centro eventi conferma. Riprova dopo pochi secondi, poi ogni minuto, anche dopo il riavvio di Home Assistant. Prima le emergenze. Lo stesso avviso non arriva mai due volte.
+- Se ci sono avvisi non consegnati Home Assistant lo scrive (notifica e «Avvisi non ancora consegnati ad Alba»).
+- Funziona anche con un Centro eventi più vecchio della 0.12.
+- **«Ho visto» non ferma più Alba**: dice solo chi ha visto e quando. Il reperibile viene avvisato lo stesso.
+
 ## 0.5.1
 - Allarmi critici (fumo, CO, pulsante d'aiuto): prima la notifica critica, poi una notifica normale con «Ho visto» (su iPhone i pulsanti nelle notifiche critiche restavano su «Loading Actions…»).
 

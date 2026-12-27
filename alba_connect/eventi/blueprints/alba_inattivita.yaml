@@ -3,7 +3,7 @@ blueprint:
   description: >-
     Nessun movimento entro l'ora del mattino, oppure per troppe ore durante il giorno:
     avvisa la famiglia (telefoni con l'etichetta «Famiglia», con «Ho visto») e il centro eventi Alba, che dopo 30 minuti senza
-    conferma avvisa il reperibile. Quando il movimento riprende l'avviso rientra da solo.
+    movimento avvisa il reperibile, anche se qualcuno ha premuto «Ho visto». Quando il movimento riprende l'avviso rientra da solo.
     Si sospende con l'interruttore «Fuori casa». Senza telecamere. Non è un dispositivo medico.
   domain: automation
   input:
@@ -90,7 +90,7 @@ actions:
               - repeat:
                   for_each: [inattivita_mattino, inattivita_giorno]
                   sequence:
-                    - action: rest_command.alba_evento
+                    - action: script.alba_avviso
                       continue_on_error: true
                       data:
                         tipo: "{{ repeat.item }}"
@@ -111,7 +111,7 @@ actions:
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.alba_inattivita_attiva
-          - action: rest_command.alba_evento
+          - action: script.alba_avviso
             continue_on_error: true
             data:
               tipo: inattivita_mattino
@@ -144,7 +144,7 @@ actions:
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.alba_inattivita_attiva
-          - action: rest_command.alba_evento
+          - action: script.alba_avviso
             continue_on_error: true
             data:
               tipo: inattivita_giorno
